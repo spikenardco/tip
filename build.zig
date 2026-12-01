@@ -4,10 +4,10 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const sqlite_optimize_flag = switch (optimize) {
-        .Debug => "-O0",
-        .ReleaseSafe => "-O2",
-        .ReleaseFast => "-O3",
-        .ReleaseSmall => "-Oz",
+        .debug => "-O0",
+        .safe => "-O2",
+        .fast => "-O3",
+        .small => "-Oz",
     };
 
     const flags = b.dependency("flags", .{
