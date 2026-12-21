@@ -1,7 +1,6 @@
 # Sub-project 03 — Storage Handle API + Tasks Table Implementation Plan
 
-> **Status:** PARTIALLY IMPLEMENTED. Original checklist and intent are preserved; see the spec
-> baseline record for current architecture and deviations.
+> **Status:** IMPLEMENTED WITH DEVIATIONS. Original checklist and intent are preserved; see the baseline record.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -9,20 +8,20 @@
 
 **Architecture:** A `Vault` owns a value `zqlite.Conn` and exposes task operations through `Tasks`. Handle methods return data (no printing); the CLI layer in `task.zig` formats output. Platform directory resolution moves to `src/storage/dir.zig` with a comptime config. ANSI rendering helpers extract to `src/utils/ansi.zig`. Tasks table schema lives in `001_create_tasks.sql`.
 
-**Tech Stack:** Zig 0.16 (`std.Io` async model), `zqlite` dependency, `zqlite` API.
+**Tech Stack:** Zig 0.16 when written (the project now builds on Zig 0.17), `std.Io` async model, `zqlite` dependency, `zqlite` API.
 
-> **Baseline note:** The active `Vault` owns a value `zqlite.Conn`; `Tasks` stores the connection,
-> allocator, and I/O. The active lookup API is exact `Tasks.get`; prefix matching and the full
-> planned CLI/storage completion are not present.
+> **Baseline note:** `Vault` owns a value `zqlite.Conn`; `Tasks` lives in `src/core/task.zig`
+> and stores the connection, allocator, and I/O. JSON storage is deleted. Lookup is exact
+> `Tasks.get`; prefix matching is not present. `complete`/`start` work.
 
 ## Global Constraints
 
-- **Zig version:** 0.16.0 (`minimum_zig_version = "0.16.0"`). Use the new `std.Io` APIs.
+- **Zig version:** 0.17.0 now (`minimum_zig_version = "0.17.0"`); this plan was written on 0.16.0. Use the new `std.Io` APIs.
 - **Identifier casing:** functions/vars/fields = `snake_case`; types = `PascalCase`; enum members = `snake_case`.
 - **zqlite API:** `zqlite.open(path, flags)` for connections (`zqlite.OpenFlags.Create | zqlite.OpenFlags.EXResCode`). `conn.exec(sql, params)` for statements (2 args). `conn.row(sql, params)` returns `?Row` for single-row queries. `conn.rows(sql, params)` returns `Rows` for multi-row queries (iterate with `rows.next()`). Column access: `row.int(0)`, `row.text(1)`, `row.nullableText(2)`, `row.get(T, col)`.
 - **Environment variables:** use `environ.getPosix(name)` which returns `?[]const u8` with no allocation.
 - **Error taxonomy (sub-project 01):** `TaskNotFound`, `AmbiguousPrefix`, `StorageFailure`, `EmptyTitle`. Commands return errors; `main.zig` renders via `errors.describe`/`errors.exit_code`.
-- **Tests:** `zig build test --summary all` from repo root. New test files under `src/` are auto-discovered.
+- **Tests:** `zig build test --summary all` from repo root. Test files are imported by `src/tests.zig`; add new test files there.
 - **No global state.** Every function takes allocator/io/environ explicitly.
 - **Out of scope:** `complete`/`start` CLI subcommands (04), unified prefix-matcher (04), `--verbose` (05), multi-vault (06), JSON export/import (future).
 
@@ -1101,3 +1100,24 @@ Expected: both work without errors, the list shows the added task.
 **Type consistency:** `Vault.open(allocator, io, environ) !Vault` in Task 4 matches the dispatch call in Task 5. `Tasks.get_by_id(allocator, id) !Task` consistent. `Tasks.edit(id, fields)` consistent with `EditFields` struct. Task enum statuses stored as TEXT strings in SQLite, compared as `[]const u8`.
 
 **Dependency order:** Task 1 → 2 → 3 → 4 → 5 → 6. Each task produces a working intermediate state (build may temporarily break between 2 and 4, noted in Task 2).
+
+## Baseline record (2026-12-21)
+
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `src/core/vault.zig` defines `Vault { conn: zqlite.Conn, tasks: task.Tasks }`. `Vault.open`
+  takes `(allocator, io, data_path)`, creates the data dir, opens `tip.db`, and runs
+  migrations. `Vault.close` closes the connection.
+- `Tasks` lives in `src/core/task.zig`, not nested in `Vault`. It holds the connection,
+  allocator, and `std.Io`, and exposes `add`, `edit`, `list`, `delete`, `get`, `complete`,
+  `start`, and `show`. Methods take `self` by value; row strings are duplicated with the
+  allocator. `add` rejects empty titles with `error.EmptyTitle`; `get` is exact-ID
+  (`WHERE id = ?`); no prefix `LIKE` matching or `get_by_id` exists.
+- `complete` / `start` use `UPDATE tasks SET status = ..., updated_at = unixepoch() WHERE id = ?`
+  and return `TaskNotFound` when no row changes. `completed_at` is not written.
+- `src/storage/json.zig` is deleted. `src/storage/dir.zig` exposes `data_dir_path` and
+  `config_dir_path` returning path strings, not `open_data_dir`.
+- `src/utils/ansi.zig` exports `status_icon`, `status_label`, `priority_glyph`, and
+  `priority_label`. The `Ansi` enum, `ansi_code`, and color helpers are removed.
+  `src/utils/output.zig` renders tables and detail fields.
+- `src/main.zig` opens the vault from `storage.data_dir_path` and calls
+  `task.dispatch(vault.tasks, args)`.

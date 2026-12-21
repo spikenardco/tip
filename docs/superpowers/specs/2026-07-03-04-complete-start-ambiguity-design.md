@@ -2,6 +2,7 @@
 
 > **Status:** IMPLEMENTED WITH DEVIATIONS. Current commands use exact IDs. Prefix matching and ambiguity UX remain planned.
 > **Date:** 2026-07-03
+> **Toolchain now:** Zig 0.17.0 (design text below says 0.16).
 > **Parent doc:** [2026-06-30-tip-redesign-draft.md](2026-06-30-tip-redesign-draft.md)
 > **Predecessor:** Sub-project 03 (Storage handle API + tasks table) — design and plan done
 > **Successor:** 05 (Config system + global flags)
@@ -118,17 +119,21 @@ These tests live in `src/core/task.zig` (alongside existing dispatch tests) or i
 
 ---
 
-## Baseline record (2026-08-01)
+## Baseline record (2026-12-21)
 
-- `TaskArgs` includes `complete` and `start`, and dispatch calls the corresponding Tasks
-  methods.
-- The active command contract is exact IDs. This is intentional: no prefix ambiguity exists in
-  the current implementation, and no `LIKE` lookup or ambiguity-count UX was added.
-- The design's confirmation output and CLI-level ambiguity handling are not current behavior.
-- The current local source edit leaves 7 of 24 tests failing, including task inserts and
-  complete/start coverage. Source changes are outside this documentation pass.
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `TaskArgs` includes `complete` and `start`, and `task.dispatch` calls the corresponding
+  `Tasks.complete` / `Tasks.start` methods. Both are covered by tests (`complete task`,
+  `start task`).
+- Both methods use `UPDATE tasks SET status = 'completed'|'in_progress', updated_at =
+  unixepoch() WHERE id = ?` and return `TaskNotFound` when no row changes. `completed_at`
+  is not set. The earlier malformed `SET ... AND ...` SQL is fixed.
+- The active command contract is exact IDs. This is intentional: no prefix ambiguity exists
+  in the current implementation, and no `LIKE` lookup or ambiguity-count UX was added.
+- The design's confirmation output (`✓ Completed: ...`) and CLI-level ambiguity handling
+  are not current behavior.
 
 ## Next step
 
-Writing the checkbox implementation plan for this sub-project via the writing-plans skill is
-complete; prefix ambiguity remains intentionally unresolved.
+This plan is implemented with the deviations above; prefix ambiguity remains intentionally
+unresolved. This document is now a baseline record.

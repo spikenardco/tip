@@ -8,20 +8,21 @@
 
 **Architecture:** `generate_id` becomes a ULID encoder (48-bit ms timestamp + 80-bit CSPRNG randomness → 26-char Crockford base32). A new `src/core/errors.zig` owns domain-grouped error sets plus `describe`/`exit_code`. Task command functions return typed errors instead of printing; `dispatch_task_command` returns `!void`; `main.zig` catches, renders one line to stderr, and exits with a semantic code.
 
-**Tech Stack:** Zig 0.16 (`std.Io` async model), `flags` dependency, JSON storage (SQLite arrives in sub-projects 02/03).
+**Tech Stack:** Zig 0.16 when written (the project now builds on Zig 0.17), `std.Io` async model, `flags` dependency, JSON storage (SQLite arrives in sub-projects 02/03).
 
-> **Baseline note:** `generate_id` returns `[26]u8`; parser errors exit directly with code 2;
-> `AmbiguousPrefix` maps to code 4; prefix lookup is not active. See the corresponding spec
-> baseline record.
+> **Baseline note:** `generate_id(io)` returns a value `[26]u8`; parser errors exit directly with code 2;
+> `AmbiguousPrefix` maps to code 4; prefix lookup is not active. `errors.zig` now also owns
+> the config errors, and `dispatch_task_command` was later replaced by `task.dispatch(tasks, args)`.
+> See the corresponding spec baseline record.
 
 ## Global Constraints
 
-- **Zig version:** 0.16.0 (`minimum_zig_version = "0.16.0"`). Use the new `std.Io` APIs, not the old `std.fs.cwd()` / `ArrayList.init` forms.
+- **Zig version:** 0.17.0 now (`minimum_zig_version = "0.17.0"`); this plan was written on 0.16.0. Use the new `std.Io` APIs, not the old `std.fs.cwd()` / `ArrayList.init` forms.
 - **Identifier casing:** functions/vars/fields = `snake_case`; types = `PascalCase`; enum members = `snake_case`; error sets + members = `PascalCase`.
 - **No new dependencies.** Randomness comes from `std.crypto.random`; timestamp from `std.Io.Timestamp`.
 - **ID format:** ULID, 26-char uppercase Crockford base32, alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U).
 - **Exit codes:** `0` ok · `1` internal/unexpected · `2` usage/bad args · `3` not found · `4` validation/conflict.
-- **Tests:** run the whole suite with `zig build test --summary all` from the repo root (`/home/ben/Desktop/tip`). The `build.zig` auto-test-runner globs `src/**/*.zig`, so tests in new files are picked up automatically — no build.zig changes needed.
+- **Tests:** run the whole suite with `zig build test --summary all` from the repo root. Tests live in the source files; add new test files to `src/tests.zig` so the test build imports them.
 - **Out of scope (do NOT touch):** unified prefix-matcher + rich ambiguity listing (sub-project 04), `complete`/`start` subcommand wiring (04), SQLite + storage error surface (02/03), `--verbose` detail plumbing (05), `Diagnostic` context struct (04). `edit_task`'s first-match-wins behavior stays as-is this sub-project.
 
 ---
@@ -666,3 +667,18 @@ git commit -m "feat: centralize error rendering and exit codes in main"
 **Placeholder scan:** none — every code step contains full code and exact commands.
 
 **Type consistency:** `generate_id(allocator, io) ![]u8` and `encode_ulid(u64, [10]u8, *[26]u8)` consistent across Task 1. `describe(anyerror) []const u8` / `exit_code(anyerror) u8` used identically in Tasks 2 and 4. Error members `EmptyTitle`/`TaskNotFound`/`AmbiguousPrefix`/`StorageFailure` used consistently across Tasks 2–4. `dispatch_task_command` signature `!void` matches its Task 4 call site.
+
+## Baseline record (2026-12-21)
+
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `src/utils/generate.zig` now has `generate_id(io) [26]u8` (value return, randomness from
+  `io.random`). `encode_ulid` is private; the four planned tests were trimmed to two
+  (format/alphabet and distinct values).
+- `src/core/errors.zig` keeps the grouped sets and adds config errors
+  (`UnknownConfigKey`, `ConfigAlreadyExists`, `ConfigTooLarge`, `ParseZon`) mapped to exit
+  code 4. Its inline tests were removed.
+- `dispatch_task_command` no longer exists. `src/main.zig` opens the vault and calls
+  `task.dispatch(vault.tasks, args)`, rendering thrown errors through `exit_with_error`
+  (`errors.describe`/`errors.exit_code`). Parser errors exit with code 2; help exits 0.
+- Errors are returned from `Tasks` methods in `src/core/task.zig`; CLI rendering lives in
+  `src/main.zig`. `AmbiguousPrefix` is unused because task lookup is exact-ID.

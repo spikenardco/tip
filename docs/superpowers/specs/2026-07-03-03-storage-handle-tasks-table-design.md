@@ -1,7 +1,8 @@
 # Sub-project 03 — Storage Handle API + Tasks Table (DESIGN)
 
-> **Status:** PARTIALLY IMPLEMENTED. Original design preserved; see the baseline record.
+> **Status:** IMPLEMENTED WITH DEVIATIONS. Original design preserved; see the baseline record.
 > **Date:** 2026-07-03
+> **Toolchain now:** Zig 0.17.0 (design text below says 0.16).
 > **Parent doc:** [2026-06-30-tip-redesign-draft.md](2026-06-30-tip-redesign-draft.md)
 > **Predecessor:** Sub-project 02 (SQLite foundation) — design and plan done
 > **Successor:** 04 (complete/start, unified prefix-match + ambiguity)
@@ -278,21 +279,32 @@ All tests use `zqlite.open(":memory:", zqlite.OpenFlags.Create | zqlite.OpenFlag
 
 ---
 
-## Baseline record (2026-08-01)
+## Baseline record (2026-12-21)
 
-- The active architecture is `Vault { conn: zqlite.Conn, tasks: Tasks }`. `Vault.open`
-  receives allocator, `std.Io`, and an already resolved data path; `Tasks` stores the same
-  connection plus allocator and I/O. `Vault.close` closes the connection.
-- The Tasks table migration and SQLite CRUD/list operations are present. `add` uses ULIDs,
-  stores status/priority as text, and returns owned model fields.
-- The active API uses `Tasks.get`, not the planned `get_by_id`; lookup is exact ID only. There
-  is no `LIKE` prefix matching or `AmbiguousPrefix` resolution.
-- `complete` and `start` methods exist, but their current SQL uses `AND` inside the `SET`
-  expression. The resulting invalid status values make the related tests fail.
-- The original JSON-removal and CLI-slimming goals are not treated as fully complete in this
-  baseline. The implementation currently differs from the target file layout above.
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- The active architecture is `Vault { conn: zqlite.Conn, tasks: task.Tasks }` in
+  `src/core/vault.zig`. `Vault.open(allocator, io, data_path)` creates the data dir, opens
+  `tip.db` via `db.open`, runs migrations, and returns the vault. `Vault.close` closes the
+  connection.
+- `Tasks` is defined in `src/core/task.zig` (not nested in `Vault`). It holds the value
+  `zqlite.Conn`, the allocator, and `std.Io`. Its methods are `add`, `edit`, `list`,
+  `delete`, `get`, `complete`, `start`, and `show`; `show` prints the detail view. Field
+  strings returned from rows are duplicated with the allocator.
+- Lookup is exact ID only (`WHERE id = ?`). There is no `LIKE` prefix matching, no
+  `get_by_id`, and no `AmbiguousPrefix` path.
+- `edit` checks that the row exists and then updates only the supplied fields, setting
+  `updated_at`. `delete`, `complete`, and `start` return `TaskNotFound` when no row changes.
+  `complete`/`start` set `status` and `updated_at = unixepoch()`; they do not set
+  `completed_at`.
+- `src/storage/json.zig` is deleted. `src/storage/dir.zig` exposes `data_dir_path` and
+  `config_dir_path` returning owned path strings; it no longer has `open_data_dir`.
+- `src/utils/ansi.zig` exports `status_icon`, `status_label`, `priority_glyph`, and
+  `priority_label`; the `Ansi` enum and `ansi_code`/color helpers are gone.
+  `src/utils/output.zig` renders tables and detail fields.
+- `src/main.zig` opens the vault from `storage.data_dir_path` and passes `vault.tasks` to
+  `task.dispatch(tasks, args)`.
 
 ## Next step
 
-Writing the checkbox implementation plan for this sub-project via the writing-plans skill is
-complete; remaining work is tracked as a partial implementation.
+The original implementation plan is complete with deviations; remaining work is tracked in
+later sub-projects (config, vaults). This document is now a baseline record.

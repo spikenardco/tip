@@ -8,18 +8,20 @@
 
 **Architecture:** zqlite dependency fetched and wired in `build.zig` for both the exe and test modules. A new `db.zig` opens/creates `tip.db` in the platform data directory with WAL mode. A `migrate.zig` runner applies numbered `.sql` migrations from `src/internal/database/migrations/`, each in its own transaction.
 
-**Tech Stack:** Zig 0.16 (`std.Io` async model), `zqlite` dependency, `zqlite.open()` API.
+**Tech Stack:** Zig 0.16 when written (the project now builds on Zig 0.17), `std.Io` async model, `zqlite` dependency, `zqlite.open()` API.
 
-> **Baseline note:** `db.open` takes a NUL-terminated path, directory resolution is external,
-> and the runner applies versions 1 and 2 in one `BEGIN IMMEDIATE` transaction.
+> **Baseline note:** `db.open(path)` takes a NUL-terminated path and sets foreign keys ON,
+> busy timeout 5000, and WAL. Directory resolution is external. Only migration version 1
+> (`001_create_tasks.sql`) exists; the runner applies pending migrations in one
+> `BEGIN IMMEDIATE` transaction.
 
 ## Global Constraints
 
-- **Zig version:** 0.16.0 (`minimum_zig_version = "0.16.0"`). Use the new `std.Io` APIs.
+- **Zig version:** 0.17.0 now (`minimum_zig_version = "0.17.0"`); this plan was written on 0.16.0. Use the new `std.Io` APIs.
 - **Identifier casing:** functions/vars/fields = `snake_case`; types = `PascalCase`; enum members = `snake_case`.
 - **zqlite API:** `zqlite.open(path, flags)` for connections, `conn.exec(sql, params)` for statements (2 args), `conn.row(sql, params)` returns `?Row` for single-row queries, `conn.rows(sql, params)` returns `Rows` for multi-row queries. Row column access: `row.int(0)`, `row.text(1)`, `row.nullableInt(2)`, etc.
 - **Exit codes from sub-project 01:** `0` ok · `1` internal · `2` usage · `3` not found · `4` validation — not yet used here; these modules return errors, `main.zig` will render them.
-- **Tests:** `zig build test --summary all` from repo root. New test files under `src/` are auto-discovered by the build system.
+- **Tests:** `zig build test --summary all` from repo root. Test files are imported by `src/tests.zig`; add new test files there.
 - **No global state.** Every function takes the allocator/io/db explicitly.
 - **Out of scope:** Tasks table schema (03), Store handle API (03), JSON storage removal (03), prefix matching (04).
 
@@ -153,7 +155,7 @@ zig build test --summary all
 
 Expected: the test PASSES (it doesn't use `open` yet, just the zqlite API directly). Note: if it fails with a linker error, ensure `libsqlite3` is available or zqlite bundles its own C source.
 
-- [ ] **Step 3: Write the `open` function and a dedicated test**
+- [x] **Step 3: Write the `open` function and a dedicated test**
 
 Replace the file contents with the implementation AND tests:
 
@@ -380,3 +382,16 @@ git commit -m "feat: add migration runner with embedded sql files"
 **Placeholder scan:** none — every code step contains full code and exact commands.
 
 **Type consistency:** `open(allocator, io, environ) !zqlite.Conn` consistent across Task 2. `run_migrations(db: *zqlite.Conn) !void` consistent across Task 3. `zqlite.open(":memory:", zqlite.OpenFlags.Create | zqlite.OpenFlags.EXResCode)` used identically in all test steps.
+
+## Baseline record (2026-12-21)
+
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `src/internal/database/db.zig` exposes `open(db_path: [:0]const u8) !zqlite.Conn`.
+  It sets `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`, and
+  `PRAGMA journal_mode = WAL`. It does not resolve directories.
+- `src/core/vault.zig` joins the data dir with `tip.db` and calls `db.open`.
+- `src/internal/database/migrate.zig` embeds only `001_create_tasks.sql`, runs pending
+  migrations in one `BEGIN IMMEDIATE` transaction, rejects future versions, checks the
+  resulting `PRAGMA user_version`, and rolls back on error.
+- Platform directory resolution is in `src/storage/dir.zig` as `data_dir_path` / `config_dir_path`,
+  returning owned path strings.

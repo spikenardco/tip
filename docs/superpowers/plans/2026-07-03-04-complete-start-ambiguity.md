@@ -1,7 +1,8 @@
 # Sub-project 04 — Wire `complete`/`start` CLI + Ambiguity UX Implementation Plan
 
 > **Status:** COMPLETE/START IMPLEMENTED WITH INTENTIONAL DEVIATION. Exact IDs are the current
-> contract; prefix ambiguity UX remains unimplemented.
+> contract; prefix ambiguity UX remains unimplemented. The original checklist is kept as
+> history; the baseline record below states what shipped.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -9,18 +10,19 @@
 
 **Architecture:** Two additions to `src/core/task.zig` only — `TaskArgs` gets new enum variants, `dispatch_task_command` gets new switch arms. The `AmbiguousPrefix` error is caught at the CLI layer and formatted with a count. No changes to the vault handle or error taxonomy.
 
-**Tech Stack:** Zig 0.16 (`std.Io` async model), `flags` dependency.
+**Tech Stack:** Zig 0.16 when written (the project now builds on Zig 0.17), `std.Io` async model, `flags` dependency.
 
-> **Baseline note:** The command variants and dispatch arms exist, but dispatch uses exact IDs,
-> does not emit the planned confirmations, and does not implement prefix counting. The known
-> The current local source edit leaves 7 of 24 tests failing, including task inserts and
-> complete/start coverage. Source changes are outside this documentation pass.
+> **Baseline note:** The command variants and dispatch arms exist in `src/core/task.zig`.
+> `task.dispatch` calls `Tasks.complete`/`Tasks.start` by exact ID using
+> `UPDATE tasks SET status = ..., updated_at = unixepoch() WHERE id = ?`. The planned
+> confirmations, prefix counting, and CLI ambiguity handling are not implemented. All
+> 21 tests pass.
 
 **Dependency:** This plan relies on the active `Tasks.complete()` and `Tasks.start()` methods from `src/core/task.zig`.
 
 ## Global Constraints
 
-- **Zig version:** 0.16.0 (`minimum_zig_version = "0.16.0"`). Use the new `std.Io` APIs.
+- **Zig version:** 0.17.0 now (`minimum_zig_version = "0.17.0"`); this plan was written on 0.16.0. Use the new `std.Io` APIs.
 - **Identifier casing:** functions/vars/fields = `snake_case`; types = `PascalCase`; enum members = `snake_case`.
 - **Error taxonomy (sub-project 01):** `TaskNotFound`, `AmbiguousPrefix`, `StorageFailure`, `EmptyTitle`. Commands return errors; `main.zig` renders via `errors.describe`/`errors.exit_code`.
 - **Exit codes:** `0` ok · `1` internal · `2` usage · `3` not found · `4` validation.
@@ -312,3 +314,15 @@ Expected: all four commands work, the list shows the task as completed.
 **Type consistency:** `TaskArgs.subcommand.complete.id` and `.start.id` match the existing `.edit.id`, `.delete.id`, `.show.id` pattern. `vault.tasks.complete(id)` and `vault.tasks.start(id)` match the vault interface from sub-project 03.
 
 **Dependency order:** Tasks 1 → 2. Each task produces a working intermediate state.
+
+## Baseline record (2026-12-21)
+
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `TaskArgs` has `complete { id }` and `start { id }`, listed in `TaskArgs.help`, and
+  `task.dispatch(tasks, args)` handles both.
+- `Tasks.complete` and `Tasks.start` update status and `updated_at = unixepoch()` and
+  return `TaskNotFound` when no row changes (`changes() == 0`). `completed_at` is not set.
+- Covered by the tests `complete task` and `start task` in `src/core/task.zig`.
+- Exact-ID lookup only. No prefix matching, no ambiguity-count message, and no confirmation
+  line (`✓ Completed: ...` / `⟳ Started: ...`). `AmbiguousPrefix` stays reserved in
+  `src/core/errors.zig` (exit code 4).

@@ -2,6 +2,7 @@
 
 > **Status:** IMPLEMENTED WITH DEVIATIONS. Original design preserved; see the baseline record.
 > **Date:** 2026-07-03
+> **Toolchain now:** Zig 0.17.0 (design text below says 0.16).
 > **Parent doc:** [2026-06-30-tip-redesign-draft.md](2026-06-30-tip-redesign-draft.md)
 > **Predecessor:** Sub-project 01 (ID Strategy + Error Taxonomy) — design and plan done
 > **Successors:** 03 (Storage handle API + Tasks table), 04 (complete/start, prefix-match)
@@ -129,17 +130,25 @@ All tests use `zqlite.open(":memory:", zqlite.OpenFlags.Create | zqlite.OpenFlag
 
 ---
 
-## Baseline record (2026-08-01)
+## Baseline record (2026-12-21)
 
-- zqlite, WAL mode, embedded SQL, and in-memory migration tests are present.
-- `db.open` accepts a NUL-terminated database path. Platform data-directory resolution is
-  outside this module, not part of its public API.
-- The active migration set is `001_create_tasks.sql`.
-  The runner reads and writes `PRAGMA user_version`, applies pending SQL in one `BEGIN IMMEDIATE`
-  transaction, and commits version 1.
+- zqlite, WAL mode, embedded SQL, and in-memory migration tests are present. The toolchain
+  is Zig 0.17.0 and `zig build test --summary all` reports 21/21 tests passing.
+- `db.open(db_path: [:0]const u8)` accepts a NUL-terminated database path and returns a
+  `zqlite.Conn` value. On every open it sets `PRAGMA foreign_keys = ON`,
+  `PRAGMA busy_timeout = 5000`, and `PRAGMA journal_mode = WAL`. Platform data-directory
+  resolution is outside this module, in `src/storage/dir.zig` (`data_dir_path`).
+- `Vault.open` in `src/core/vault.zig` joins `data_path` with `tip.db`, calls `db.open`, and
+  runs migrations.
+- The active migration set is `001_create_tasks.sql` (embedded via `@embedFile`).
+  The runner reads and writes `PRAGMA user_version`, applies pending SQL in one
+  `BEGIN IMMEDIATE` transaction, rejects future versions, verifies each step, and commits
+  version 1.
 - Existing `_schema_version` databases are an intentional clean break and must be recreated.
+- Tests are wired through `src/tests.zig` (which imports the test modules), not an
+  auto-glob.
 
 ## Next step
 
-Writing the checkbox implementation plan for this sub-project via the writing-plans skill is
-complete; this document is now a baseline record.
+Sub-project 03 (storage handle + tasks table) is implemented with deviations; see its spec
+baseline record. This document is now a baseline record.

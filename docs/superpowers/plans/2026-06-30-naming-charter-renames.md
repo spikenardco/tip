@@ -8,14 +8,14 @@
 
 **Architecture:** These are mechanical identifier renames across `src/core/task.zig`, `src/main.zig`, and one CLI flag. There is no new logic. The existing 11-test suite is the regression guard: it must stay green (11/11) after every task.
 
-**Tech Stack:** Zig 0.16, `flags` dependency, `zig build test` test runner.
+**Tech Stack:** Zig 0.16 when written (the project now builds on Zig 0.17), `flags` dependency, `zig build test` test runner.
 
 ## Global Constraints
 
-- Zig version is **0.16.0** (`minimum_zig_version = "0.16.0"` in build.zig.zon). Do not use pre-0.16 APIs.
+- Zig version is now **0.17.0** (`minimum_zig_version = "0.17.0"` in build.zig.zon); this plan was written on 0.16.0.
 - **No behavior changes.** Every task is a rename only. Output, control flow, and data stay identical.
 - Naming rules come from the charter in `docs/superpowers/specs/2026-06-30-tip-redesign-draft.md` §6: functions/vars/fields snake_case, types PascalCase, value constants snake_case, affirmative boolean prefixes in code only (CLI flags exempt).
-- The full test command is `zig build test --summary all`. Baseline is **11/11 passing**; it must remain 11/11 after each task.
+- The full test command is `zig build test --summary all`. Baseline at plan time was 11/11 passing; the suite now has 21 tests.
 - The `generate.uuid()` rename is **deliberately out of scope** here. Its final name depends on the ID strategy decided in sub-project 01. Do not touch `src/utils/generate.zig` in this plan.
 - The CLI-facing `list: bool` field on `TaskArgs` is **exempt** from the boolean prefix rule (D8), so it is not renamed.
 
@@ -392,7 +392,7 @@ to:
 - [x] Write and execute the rename plan (`docs/superpowers/plans/2026-06-30-naming-charter-renames.md`).
 ```
 
-- [ ] **Step 2: Commit**
+- [x] **Step 2: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-06-30-tip-redesign-draft.md
@@ -403,10 +403,17 @@ git commit -m "docs: mark sub-project 00 rename plan complete"
 
 ## Deferred (not in this plan)
 
-- `generate.uuid()` rename: decided in sub-project 01 (ID strategy), since the final name depends on whether we pick ULID, UUIDv7, or SQLite rowid.
-- `src/utils/README.md` references a Go-style `GenerateUUID()`; leave it until the ID strategy lands, then rewrite that doc alongside the id rename.
+- `generate.uuid()` rename: decided in sub-project 01 (ID strategy); the function is now
+  `generate_id` returning a 26-char ULID value `[26]u8`.
 
-## Baseline record (2026-08-01)
+## Baseline record (2026-12-21)
 
-SP00 is complete in source: the naming renames and `--title` flag are applied. The remaining
-Task 6 checkbox is historical documentation work, not an outstanding source change.
+- SP00 is complete in source: the naming renames and `--title` flag are applied. Task 6 is
+  also checked off.
+- Later refactors moved ``dispatch_task_command`` to `task.dispatch(tasks, args)` in
+  `src/core/task.zig`, so the function does not open the data dir itself; `src/main.zig`
+  opens the vault and passes `vault.tasks`.
+- `src/utils/ansi.zig` no longer has the `Ansi` enum or `ansi_code`/`priority_color`/
+  `status_color`. It exports `status_icon`, `status_label`, `priority_glyph`, and
+  `priority_label`.
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.

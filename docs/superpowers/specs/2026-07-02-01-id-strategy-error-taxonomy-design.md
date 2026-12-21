@@ -2,6 +2,7 @@
 
 > **Status:** IMPLEMENTED WITH DEVIATIONS. Original design preserved; see the baseline record.
 > **Date:** 2026-07-02
+> **Toolchain now:** Zig 0.17.0 (design text below says 0.16).
 > **Parent doc:** [2026-06-30-tip-redesign-draft.md](2026-06-30-tip-redesign-draft.md)
 > **Predecessor:** Sub-project 00 (Naming & Conventions Charter) — DONE; renames already
 > applied in code (`generate_id`, `ansi_code`, `priority_glyph`, `now_seconds`, `TaskArgs`,
@@ -123,17 +124,28 @@ Codes line up with the domain groups so the mapping is mechanical.
 
 ---
 
-## Baseline record (2026-08-01)
+## Baseline record (2026-12-21)
 
-- ULID generation is implemented with real millisecond timestamps, 80 random bits, and a
-  returned value `[26]u8`; it is not allocator-owned as the plan proposed.
-- `errors.zig` implements grouped sets, descriptions, and exit mapping. `main.zig` catches
-  task errors centrally, while parser errors exit directly with code 2.
-- Current mappings are `EmptyTitle` and `AmbiguousPrefix` -> 4, `TaskNotFound` -> 3,
-  `StorageFailure` and unknown errors -> 1. The design table's `AmbiguousPrefix` code 3 is not
-  the current fact.
-- Prefix matching is not implemented in the active Tasks API, so `AmbiguousPrefix` is currently
-  a taxonomy member without an active exact-record resolution path.
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- ULID generation is implemented in `src/utils/generate.zig` with real millisecond
+  timestamps, 80 random bits from `io.random`, and a returned value `[26]u8`; it is not
+  allocator-owned as the plan proposed. `encode_ulid` is private and its unit tests were
+  removed; the file has two tests (format/alphabet and distinct values).
+- `errors.zig` implements grouped sets, descriptions, and exit mapping. It also owns the
+  config errors (`UnknownConfigKey`, `ConfigAlreadyExists`, `ConfigTooLarge`, `ParseZon`),
+  mapped to exit code 4. Its unit tests were removed; `src/tests.zig` still imports it.
+- `main.zig` catches task and config errors through `exit_with_error`
+  (`errors.describe`/`errors.exit_code`); parser errors exit directly with code 2, and
+  help exits with 0.
+- Current mappings are `EmptyTitle`, `AmbiguousPrefix`, `UnknownConfigKey`,
+  `ConfigAlreadyExists`, `ConfigTooLarge`, `ParseZon` -> 4, `TaskNotFound` -> 3,
+  `StorageFailure` and unknown errors -> 1. The design table's `AmbiguousPrefix` code 3 is
+  not the current fact.
+- Prefix matching is not implemented in the active Tasks API, so `AmbiguousPrefix` is
+  currently a taxonomy member without an active resolution path.
+- Later refactors replaced `dispatch_task_command` with `task.dispatch(tasks, args)`; the
+  command functions are methods on `task.Tasks`. `--verbose` now exists as a config flag,
+  but internal error detail is still not gated by it.
 
 ## Next step
 Per the working process (design → rename-where-needed → redesign → spec → **plan** → next),

@@ -1,7 +1,8 @@
 # Sub-project 05 — Config System + Global Flags (DESIGN)
 
-> **Status:** FUTURE
+> **Status:** IMPLEMENTED WITH DEVIATIONS. Original design preserved; see the baseline record.
 > **Date:** 2026-07-03
+> **Toolchain now:** Zig 0.17.0 (design text below says 0.16).
 > **Parent doc:** [2026-06-30-tip-redesign-draft.md](2026-06-30-tip-redesign-draft.md)
 > **Predecessor:** Sub-project 04 (Wire `complete`/`start` CLI + ambiguity UX)
 > **Successor:** 06 (Vaults)
@@ -152,6 +153,37 @@ Implemented as a new command variant in `main.zig` `Args.command`:
 
 ---
 
+## Baseline record (2026-12-21)
+
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `src/core/config.zig` implements the config. `Config` is `{ verbose: bool = false,
+  quiet: bool = false, default_vault: ?[]const u8 = null }` — there is **no `mode` key** and
+  **no `--mode` flag**. `ConfigStore { allocator, io, environ, config_path }` is a handle
+  with `load`, `save`, `init`, `reset`, `set` methods; `Config.get` reads a key.
+  `ConfigArgs` (with an optional `subcommand`) and `dispatch` also live in that file.
+- Config file is `tip.zon` in the platform config dir (`~/.config/tip` on Linux,
+  shared app dir on macOS/Windows), overridable with `--config=<path>`. `src/storage/dir.zig`
+  exposes `config_dir_path`, not `open_config_dir`; it returns an owned path string.
+- `load` reads up to a 16 KiB sentinel buffer and parses with `std.zon.parse.fromSlice`;
+  a missing file returns defaults. `save` serializes with `std.zon.stringify.serialize` and
+  writes atomically with `std.Io.Dir.cwd().createFileAtomic` (making parent paths, replacing
+  the file). `init` returns `ConfigAlreadyExists` when the file exists; `reset` overwrites
+  with defaults; `set` returns `UnknownConfigKey` for unknown keys.
+- Supported keys: `verbose`, `quiet`, `default_vault`. `tip config` subcommands are `init`,
+  `show`, `get --key=`, `set --key= --value=`, and `reset`; `show` serializes the loaded
+  config as ZON. Output messages: `Config initialized`, `Set <key> = <value>`,
+  `Config reset to defaults`.
+- `main.zig` defines global flags `--verbose`, `--quiet`, `--config=<path>`, and
+  `--vault=<name>` (the `Args` field is `config`). It loads the config first, then applies
+  flags on top (CLI flag > config file > default). `--vault` only sets
+  `default_vault`; no vault selection exists yet.
+- **Deviation:** the loaded `Config` is not passed to `task.dispatch(tasks, args)`, so
+  `verbose` and `quiet` do not change task output yet. `ConfigTooLarge` and `ParseZon` are
+  defined in `src/core/errors.zig` (exit code 4) for config failures.
+- Tests: config has no unit tests yet; `src/tests.zig` imports `core/config.zig` so it is
+  compiled in the test build.
+
 ## Next step
 
-Write the checkbox implementation plan for this sub-project via the writing-plans skill. No implementation yet.
+Sub-project 05 is implemented with the deviations above; sub-project 06 (vaults) is next.
+This document is now a baseline record.

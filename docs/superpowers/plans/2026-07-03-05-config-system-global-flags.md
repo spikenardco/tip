@@ -1,6 +1,6 @@
 # Sub-project 05 — Config System + Global Flags Implementation Plan
 
-> **Status:** FUTURE
+> **Status:** IMPLEMENTED WITH DEVIATIONS. Original plan preserved; see the baseline record.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,15 +8,21 @@
 
 **Architecture:** A new `src/core/config.zig` module owns the Config struct and all load/save/init/reset/get/set operations using `std.zon.parse`/`std.zon.stringify`. Platform config dir resolution goes in `src/storage/dir.zig` alongside the existing data dir resolver. `main.zig` loads config at startup, applies CLI flag overrides, and threads the resolved `Config` through dispatch. `task.zig` uses `config.verbose`/`config.quiet` to control output.
 
-**Tech Stack:** Zig 0.16 (`std.Io`, `std.zon.parse`, `std.zon.stringify`), `flags` dependency.
+**Tech Stack:** Zig 0.16 when written (the project now builds on Zig 0.17), `std.Io`, `std.zon.parse`, `std.zon.stringify`, `flags` dependency.
+
+> **Baseline note:** `src/core/config.zig` implements a `ConfigStore` handle with
+> `Config { verbose, quiet, default_vault }` (no `mode` key and no `--mode` flag).
+> `src/storage/dir.zig` exposes `config_dir_path` (not `open_config_dir`). `main.zig`
+> dispatches `config` via `config_mod.dispatch`; the loaded config is not passed into
+> `task.dispatch(tasks, args)` yet. All 21 tests pass on Zig 0.17.0.
 
 **Dependency:** This plan requires **sub-projects 02, 03, and 04 to be implemented first** — it relies on `src/storage/dir.zig` and the vault-based dispatch in `src/core/task.zig`.
 
 ## Global Constraints
 
-- **Zig version:** 0.16.0 (`minimum_zig_version = "0.16.0"`). Use the new `std.Io` APIs.
+- **Zig version:** 0.17.0 now (`minimum_zig_version = "0.17.0"`); this plan was written on 0.16.0. Use the new `std.Io` APIs.
 - **Identifier casing:** functions/vars/fields = `snake_case`; types = `PascalCase`; enum members = `snake_case`.
-- **Config format:** ZON, parsed at runtime with `std.zon.parse.fromSliceAlloc` / `std.zon.parse.free`. Serialized with `std.zon.stringify.serialize`.
+- **Config format:** ZON. The shipped code parses with `std.zon.parse.fromSlice` into an arena allocator and serializes with `std.zon.stringify.serialize` (the original plan proposed `fromSliceAlloc`).
 - **Precedence:** CLI flag > config file > struct default.
 - **Config file:** `tip.zon` in the platform config directory.
 - **Tests:** `zig build test --summary all` from repo root.
@@ -638,5 +644,38 @@ Expected: all commands work without errors.
 **Placeholder scan:** No TBDs/TODOs. Every step has complete code or exact commands.
 
 **Type consistency:** `Config` struct defined in Task 2 matches `get`/`set` field names. `dispatch_task_command` signature change in Task 4 matches call site in Task 3. `std.zon.parse.fromSliceAlloc` API matches Zig 0.16.
+
+## Baseline record (2026-12-21)
+
+- Toolchain is Zig 0.17.0; `zig build test --summary all` reports 21/21 tests passing.
+- `src/core/config.zig` defines:
+  - `Config { verbose: bool = false, quiet: bool = false, default_vault: ?[]const u8 = null }`
+    with `get(key)` (returns `UnknownConfigKey` for unknown keys).
+  - `ConfigStore { allocator, io, environ, config_path }` with `load`, `save`, `init`,
+    `reset`, and `set` methods.
+  - `ConfigArgs` (optional `subcommand`: `init`, `show`, `get { key }`, `set { key, value }`,
+    `reset`) and `dispatch(store, config, args)`.
+- Config path resolution is `storage.config_dir_path(...) + "tip.zon"`; `--config=<path>`
+  overrides it. `src/storage/dir.zig` exposes `config_dir_path` returning an owned path
+  string; there is no `open_config_dir`.
+- `load` returns defaults when the file is missing. It reads into a 16 KiB sentinel buffer
+  and parses with `std.zon.parse.fromSlice` (arena = the store allocator). `init` returns
+  `ConfigAlreadyExists` if the file is present. `save` serializes to ZON with a trailing
+  newline and writes atomically via `std.Io.Dir.cwd().createFileAtomic` (making parent paths
+  and replacing the file). `reset` writes defaults. `set` loads, changes one key, saves,
+  and returns the updated config.
+- `main.zig`: `Args` has `verbose`, `quiet`, `config` (flag `--config=<path>`), `vault`,
+  and `command: union { task: TaskArgs, config: ConfigArgs }`. It loads the config, then
+  applies flags on top (`--verbose`, `--quiet`, `--vault` -> `default_vault`). Config
+  errors are rendered through `exit_with_error` (`errors.describe` / `errors.exit_code`, exit
+  code 4).
+- `config` output: `Config initialized`, serialized ZON for `show`, raw value for `get`,
+  `Set <key> = <value>`, `Config reset to defaults`. Running `tip config` with no subcommand
+  prints help.
+- **Deviations:** no `mode` field or `--mode` flag; `--vault` only sets `default_vault`
+  (no vault switching yet); `Config` is not passed to `task.dispatch`, so `--verbose` and
+  `--quiet` do not change task output; the plan's tests for config were not added (the file
+  is imported by `src/tests.zig` so it compiles in the test build); `ConfigTooLarge` and
+  `ParseZon` exist in `src/core/errors.zig` but are not raised by `config.zig`.
 
 **Dependency order:** Tasks 1 → 2 → 3 → 4. Each task produces a working intermediate state.

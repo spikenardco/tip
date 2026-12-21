@@ -3,12 +3,12 @@
 > **Status:** DRAFT / baseline record. Original intent is preserved; current status and
 > deviations are recorded in §10a.
 > **Date started:** 2026-06-30
-> **Resume point:** Sub-project **00 (Naming & Conventions Charter)** is **DONE** (charter
-> finalized below, §6); its renames are already applied in code. Sub-project **01 (ID strategy +
-> error taxonomy)** is implemented with deviations — see
+> **Resume point:** Sub-projects **00–05** are implemented in code on Zig 0.17: naming
+> charter (00), ULID ids + error taxonomy (01), SQLite foundation (02), storage handle +
+> tasks table (03), `complete`/`start` CLI (04), and the ZON config system + config
+> commands (05, with deviations). Sub-project **01** details are in
 > [2026-07-02-01-id-strategy-error-taxonomy-design.md](2026-07-02-01-id-strategy-error-taxonomy-design.md)
-> (decisions E1–E8). SP01–SP04 now have implementation records; see §10a for the current
-> baseline and unresolved work.
+> (decisions E1–E8). See §10 for the current baseline and the next sub-project.
 > See [Open Questions](#open-questions--resume-here) at the bottom.
 
 This file captures **everything** discussed so far so nothing is lost: the product vision,
@@ -19,7 +19,7 @@ the brutal review, the full decomposition into small checkbox plans, every namin
 
 ## 1. What we're building (the vision, from the docs)
 
-A password + task manager called **Tip**, built in **Zig 0.16** (uses the new `std.Io` async model).
+A password + task manager called **Tip**, built in **Zig 0.17** (uses the `std.Io` async model).
 
 ```
                          ╭──────────────╮
@@ -42,8 +42,8 @@ A password + task manager called **Tip**, built in **Zig 0.16** (uses the new `s
 - **Companion HTTP server** (REST API, JWT/OAuth) for remote mode + team sharing + sync.
 - Future: web app, browser extension, TOTP, breach checks, import from 1Password/Bitwarden/LastPass.
 
-### Current reality
-- **821 lines of Zig.** Only the **task manager + JSON storage** exists (≈ Phase 2 of a 5-phase plan).
+### Current reality (snapshot at draft time, 2026-06-30 — see §10a for today's state)
+- **821 lines of Zig.** Only the **task manager + JSON storage** existed at the time.
 - Files:
   - `src/main.zig` — CLI entry, arg parsing via `flags` dep.
   - `src/core/task.zig` (654 lines) — task CRUD, dispatch, rendering, tests.
@@ -225,7 +225,7 @@ Booleans get the affirmative prefix **in code only**. CLI flags keep their own U
 - [x] Confirm identifier table + boolean and constants sub-decisions.
 - [x] Lock the flag-naming rules from §5 (title/desc/show/add verb).
 - [x] Record the charter (this section is it; user chose to keep it inline rather than a separate spec file).
-- [ ] Write a checkbox implementation plan for the renames above (next, via writing-plans).
+- [x] Write and execute the rename plan (`docs/superpowers/plans/2026-06-30-naming-charter-renames.md`).
 
 ---
 
@@ -263,14 +263,14 @@ Each box = one short spec + one checkbox plan. Dependencies flow top-down. Ship 
 
 ```
 FOUNDATION (first; unblocks everything)
- 00  Naming & conventions charter  (flags + identifiers)        ← IN PROGRESS
- 01  ID strategy (ULID / UUIDv7) + error taxonomy
- 02  SQLite foundation: dep, build wiring, open, migrations
- 03  Storage handle API + Tasks table (kill JSON storage)
- 04  Wire complete/start; unified prefix-match + ambiguity
+ 00  Naming & conventions charter  (flags + identifiers)        ← DONE
+ 01  ID strategy (ULID / UUIDv7) + error taxonomy                ← DONE (deviations)
+ 02  SQLite foundation: dep, build wiring, open, migrations      ← DONE (deviations)
+ 03  Storage handle API + Tasks table (kill JSON storage)        ← DONE (deviations)
+ 04  Wire complete/start; unified prefix-match + ambiguity        ← complete/start DONE; prefix UX deferred
 
 DATA & UX
- 05  Config system + global flags (--vault/--config/--verbose...)
+ 05  Config system + global flags (--vault/--config/--verbose...) ← DONE (deviations)
  06  Vaults (table, FK, vault cmds, --vault selection, default)
   07  Export/Import (JSON, atomic, merge, dry-run)
  08  Task filters/search/stats (FTS, list filters)
@@ -333,8 +333,9 @@ try vault.tasks.complete(id);
 
 ## 9. Reference facts (verified this session)
 
-- **Zig version:** `/usr/local/zig` → **0.16.0**. `minimum_zig_version = "0.16.0"` in build.zig.zon.
-- **Tests:** 11/11 pass (`zig build test --summary all`).
+- **Zig version:** `/usr/local/zig` → **0.17.0**; `minimum_zig_version = "0.17.0"` in `build.zig.zon` (project version `0.2.0`).
+- **Tests:** 21/21 pass (`zig build test --summary all`); tests live in the source files and `src/tests.zig` imports them.
+- **Dependencies:** `flags` (spikenardco/flags.zig) and `zqlite` (karlseguin/zqlite.zig), pinned in `build.zig.zon`; `build.zig` also parses `build.zig.zon` for the version string.
 - **zqlite** ([karlseguin/zqlite.zig](https://github.com/karlseguin/zqlite.zig)) — lightweight Zig wrapper
   around SQLite. Bundles its own sqlite3.c amalgamation (no system libsqlite3 needed). Install via
   `zig fetch --save git+https://github.com/karlseguin/zqlite.zig`, then in build.zig:
@@ -347,41 +348,50 @@ try vault.tasks.complete(id);
 
 ## 10. Open questions / RESUME HERE
 
-Sub-project **00 is complete** (charter finalized in §6, D6–D10 locked). The four naming
-questions are all answered. SP01 and SP02 are implemented with deviations; SP03 is partial;
-SP04's complete/start command wiring is present, but exact IDs are intentional and prefix
-ambiguity is not implemented.
+Sub-projects **00–05** are complete in code (several with deviations recorded in each
+spec's baseline record). Sub-project 05 (config) is implemented. All 21 tests pass.
 
 **Next actions:**
-- Resolve the documented SP03 partial implementation and the complete/start timestamp defect.
-- Decide separately whether prefix matching should be added; it is not part of the current
-  baseline.
+- Continue with sub-project 06 (vaults).
+- Decide separately whether prefix matching and ambiguity UX (04) should be added; the
+  current baseline uses exact IDs only.
+- `--verbose`/`--quiet` are loaded from config and flags, but task output does not read
+  them yet.
 
 ### Process reminder (how we're working)
 Per item: **design → rename-where-needed → redesign → spec → plan → implementation → baseline
 record.** One brainstorming question at a time.
 
-### 10a. Current baseline record (2026-08-01)
+### 10a. Current baseline record (2026-12-21)
 
-- **SP00:** naming renames are applied. The charter remains the source of intent.
+- **Toolchain:** Zig **0.17.0**; `zig build test --summary all` reports **21/21 tests passing**.
+- **SP00:** naming renames are applied. The charter remains the source of intent. Later
+  refactors renamed the task dispatcher to `dispatch(tasks, args)` in `src/core/task.zig` and
+  moved the CLI declarations; the `Ansi` enum and `ansi_code`/color helpers were replaced by
+  `status_icon`, `status_label`, `priority_glyph`, `priority_label` in `src/utils/ansi.zig`.
 - **SP01:** ULID generation and grouped error descriptions/exit mapping are implemented.
-  `generate_id` returns a value `[26]u8` rather than the planned allocator-owned slice.
-  `main` centralizes task-error rendering, but argument parsing exits directly with code 2.
-  `AmbiguousPrefix` is mapped to exit code 4, not the design text's code 3.
-- **SP02:** zqlite, WAL, foreign-key enforcement, busy timeout, embedded migrations, and
-  in-memory tests are implemented. The connection API is `db.open(path)`; directory
-  resolution is handled outside `db.zig`. Migration startup reads `PRAGMA user_version`,
-  applies the explicit `001_create_tasks.sql` migration in one `BEGIN IMMEDIATE` transaction,
-  and reaches version 1. Existing `_schema_version` databases are intentionally unsupported.
-- **SP03:** the SQLite Tasks table and `Vault`/`Tasks` architecture are present, but the
-  planned `get_by_id` prefix lookup, JSON migration/removal completion, and planned slim CLI
-  shape are not all present. `Vault` owns a value `zqlite.Conn`; `Tasks` stores the same
-  connection, allocator, and `std.Io`. `Tasks` methods are the active task API.
+  `generate_id(io)` returns a value `[26]u8` and uses `io.random`. `errors.zig` now also owns
+  the config errors (`UnknownConfigKey`, `ConfigAlreadyExists`, `ConfigTooLarge`, `ParseZon`),
+  mapped to exit code 4. `main.zig` renders errors via `exit_with_error`
+  (`errors.describe`/`errors.exit_code`); parser errors exit directly with code 2.
+  `AmbiguousPrefix` stays mapped to exit code 4 and is unused because lookup is exact-ID.
+- **SP02:** zqlite, WAL, embedded migrations, and in-memory tests are implemented.
+  `db.open(path)` sets `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`, and
+  `PRAGMA journal_mode = WAL`; directory resolution lives in `src/storage/dir.zig`.
+  Migration startup reads `PRAGMA user_version`, applies the explicit
+  `001_create_tasks.sql` migration in one `BEGIN IMMEDIATE` transaction, and reaches
+  version 1. Existing `_schema_version` databases are intentionally unsupported.
+- **SP03:** `src/core/vault.zig` defines `Vault { conn: zqlite.Conn, tasks: task.Tasks }`;
+  `Vault.open(allocator, io, data_path)` creates the data dir, opens `tip.db`, runs migrations.
+  `task.Tasks` (in `src/core/task.zig`) stores the connection, allocator, and `std.Io`, and
+  provides `add`, `edit`, `list`, `delete`, `get`, `complete`, `start`, `show`. Lookup is
+  exact-ID (`WHERE id = ?`); no `LIKE` prefix matching exists. JSON storage is deleted.
+  `src/utils/output.zig` renders tables and detail fields.
 - **SP04:** `complete` and `start` variants are wired in `TaskArgs` and dispatch by exact ID.
-  This exact-ID behavior is intentional. There is no prefix matching or ambiguity UX.
-- **Vault/Tasks timestamps:** ULID IDs use the current real timestamp in milliseconds.
-  `add` and `edit` use real Unix seconds for `created_at`/`updated_at`; `complete`/`start`
-  currently use malformed SQLite `UPDATE ... SET status = ... AND updated_at = CURRENT_TIMESTAMP`
-  expressions, causing the two related task tests to fail.
-- **Current verification:** `zig build test --summary all` reports 22 passing and 2 failing
-  tests, both in `complete task` and `start task`.
+  The SQL updates set `status` and `updated_at = unixepoch()`; `completed_at` is not set and no
+  confirmation line is printed. Prefix matching and ambiguity UX remain deferred.
+- **SP05:** `src/core/config.zig` implements a ZON config (`Config { verbose, quiet,
+  default_vault }`) via `ConfigStore` and the `tip config init|show|get|set|reset` commands.
+  `main.zig` loads the config, applies `--verbose`, `--quiet`, `--config`, and `--vault`
+  overrides, and dispatches. There is no `mode` key or `--mode` flag, and task output does not
+  consume the loaded config yet.
